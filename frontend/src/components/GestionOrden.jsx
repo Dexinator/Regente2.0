@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../utils/api.js";
 
+const nuevoIdempotencyKey = () => {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `pago-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
 export default function GestionOrden({ id }) {
   const [orden, setOrden] = useState(null);
   const [pagos, setPagos] = useState([]);
@@ -61,6 +68,95 @@ export default function GestionOrden({ id }) {
   const [editandoNombre, setEditandoNombre] = useState(false);
   const [nombreBorrador, setNombreBorrador] = useState("");
   const [guardandoNombre, setGuardandoNombre] = useState(false);
+
+  // Nota libre de la orden (crédito pendiente, aclaraciones)
+  const [editandoNota, setEditandoNota] = useState(false);
+  const [notaBorrador, setNotaBorrador] = useState("");
+  const [guardandoNota, setGuardandoNota] = useState(false);
+
+  // Programación de la orden (hora de inicio en cocina)
+  const [editandoProgramacion, setEditandoProgramacion] = useState(false);
+  const [programacionBorrador, setProgramacionBorrador] = useState("");
+  const [guardandoProgramacion, setGuardandoProgramacion] = useState(false);
+
+  const guardarNota = async () => {
+    const nota = notaBorrador.trim();
+    setGuardandoNota(true);
+    try {
+      const res = await fetch(`${API_URL}/orders/${id}/nota`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nota: nota || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "No se pudo guardar la nota");
+        return;
+      }
+      setOrden((prev) => (prev ? { ...prev, nota: data.nota } : prev));
+      setEditandoNota(false);
+    } catch (err) {
+      alert("Error de red al guardar la nota");
+    } finally {
+      setGuardandoNota(false);
+    }
+  };
+
+  const toggleOcultaOrden = async () => {
+    if (!orden) return;
+    const nuevo = !orden.oculta;
+    setOrden((prev) => (prev ? { ...prev, oculta: nuevo } : prev));
+    try {
+      const res = await fetch(`${API_URL}/orders/${id}/oculta`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ oculta: nuevo }),
+      });
+      if (!res.ok) throw new Error("No se pudo actualizar");
+    } catch (err) {
+      setOrden((prev) => (prev ? { ...prev, oculta: !nuevo } : prev));
+      alert("No se pudo cambiar el estado de ocultar.");
+    }
+  };
+
+  const guardarProgramacion = async () => {
+    setGuardandoProgramacion(true);
+    try {
+      // programacionBorrador viene del input type="datetime-local" (YYYY-MM-DDTHH:mm)
+      const valor = programacionBorrador ? programacionBorrador : null;
+      const res = await fetch(`${API_URL}/orders/${id}/programacion`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ programada_para: valor }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "No se pudo programar la orden");
+        return;
+      }
+      setOrden((prev) => (prev ? { ...prev, programada_para: data.programada_para } : prev));
+      setEditandoProgramacion(false);
+    } catch (err) {
+      alert("Error de red al programar la orden");
+    } finally {
+      setGuardandoProgramacion(false);
+    }
+  };
+
+  const reabrirOrdenCerrada = async () => {
+    if (!confirm("¿Reabrir esta orden? Volverá al listado de abiertas para que puedas corregirla o reimprimir.")) return;
+    try {
+      const res = await fetch(`${API_URL}/orders/${id}/reabrir`, { method: "PUT" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "No se pudo reabrir la orden");
+        return;
+      }
+      await cargarDatos();
+    } catch (err) {
+      alert("Error de red al reabrir la orden");
+    }
+  };
 
   const cambiarMetodoPago = async (pago, nuevoMetodo) => {
     if (nuevoMetodo === pago.metodo) return;
@@ -168,53 +264,77 @@ export default function GestionOrden({ id }) {
       alert("Ingresa un monto válido");
       return;
     }
-    
-    // Obtener el ID del empleado desde el token JWT
+
     const token = localStorage.getItem("token");
     if (!token) {
       alert("Sesión no válida. Por favor, inicia sesión nuevamente.");
       window.location.href = "/login";
       return;
     }
-    
+
     registrandoPagoRef.current = true;
     setRegistrandoPago(true);
     try {
-      // Decodificar el token para obtener el ID del empleado
       const payload = JSON.parse(atob(token.split(".")[1]));
       const empleadoId = payload.id;
-      
-      // Calcular valores finales
+
       const montoFinal = parseFloat(nuevoPago);
       const propinaFinal = parseFloat(nuevaPropina || 0);
-      
-      const body = {
+
+      // Idempotency key único por clic. Si la red falla y reintentamos,
+      // el backend deduplica y no se cobra dos veces (orden 6094, 3 dic 2026).
+      const idempotencyKey = nuevoIdempotencyKey();
+      const body = JSON.stringify({
         orden_id: parseInt(id),
         monto: montoFinal,
         propina: propinaFinal,
         porcentaje_propina: tipoPropina === "porcentaje" ? porcentajePropina : null,
         empleado_id: empleadoId,
-        metodo: metodoPago
-      };
-      
-      const res = await fetch(`${API_URL}/pagos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        metodo: metodoPago,
+        idempotency_key: idempotencyKey,
       });
-      
-      if (res.ok) {
-        setNuevoPago("");
-        setNuevaPropina("");
-        setPorcentajePropina(null);
-        await cargarDatos();
-      } else {
-        const data = await res.json();
-        alert(data.error || "No se pudo registrar el pago");
+
+      const intentarPagar = async () => {
+        const response = await fetch(`${API_URL}/pagos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          const err = new Error(data.error || `HTTP ${response.status}`);
+          err.status = response.status;
+          err.data = data;
+          throw err;
+        }
+        return response.json();
+      };
+
+      let res;
+      try {
+        res = await intentarPagar();
+      } catch (primerError) {
+        // Reintento único con el MISMO idempotency_key. Cubre el caso
+        // típico de conexión intermitente sin arriesgar doble cobro.
+        if (primerError.status && primerError.status < 500) {
+          throw primerError;
+        }
+        console.warn("Reintentando pago tras fallo:", primerError);
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await intentarPagar();
       }
+
+      if (res && res.deduplicado) {
+        console.info("Pago deduplicado por idempotency_key:", idempotencyKey);
+      }
+
+      setNuevoPago("");
+      setNuevaPropina("");
+      setPorcentajePropina(null);
+      await cargarDatos();
     } catch (error) {
       console.error("Error al procesar el pago:", error);
-      alert("Error al procesar el pago. Inicia sesión nuevamente.");
+      alert(error.message || "Error al procesar el pago.");
     } finally {
       registrandoPagoRef.current = false;
       setRegistrandoPago(false);
@@ -820,7 +940,124 @@ export default function GestionOrden({ id }) {
     )}
     </div>
     </div>
-    
+
+    {/* Nota + ocultar + programar + reabrir */}
+    <div className="mt-3 border-t border-vino pt-3 space-y-2">
+      {/* Nota */}
+      {editandoNota ? (
+        <div className="flex gap-2 items-start">
+          <textarea
+            value={notaBorrador}
+            onChange={(e) => setNotaBorrador(e.target.value)}
+            placeholder="Ej: crédito pendiente $500 — cerrar el viernes"
+            rows={2}
+            maxLength={1000}
+            className="flex-1 bg-black/40 text-white text-sm rounded px-2 py-1"
+          />
+          <div className="flex flex-col gap-1">
+            <button
+              onClick={guardarNota}
+              disabled={guardandoNota}
+              className="text-xs bg-green-700 px-2 py-1 rounded"
+            >{guardandoNota ? "..." : "✓"}</button>
+            <button
+              onClick={() => setEditandoNota(false)}
+              className="text-xs bg-black/40 px-2 py-1 rounded"
+            >✕</button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex justify-between items-center gap-2">
+          {orden.nota ? (
+            <p className="text-sm italic text-amarillo bg-black/30 rounded px-2 py-1 flex-1">
+              📝 {orden.nota}
+            </p>
+          ) : (
+            <span className="text-xs text-gray-400">Sin nota</span>
+          )}
+          <button
+            onClick={() => {
+              setNotaBorrador(orden.nota || "");
+              setEditandoNota(true);
+            }}
+            className="text-xs text-amarillo hover:underline whitespace-nowrap"
+          >
+            {orden.nota ? "✎ Editar nota" : "+ Agregar nota"}
+          </button>
+        </div>
+      )}
+
+      {/* Programación (hora de inicio en cocina) */}
+      {editandoProgramacion ? (
+        <div className="flex gap-2 items-center">
+          <input
+            type="datetime-local"
+            value={programacionBorrador}
+            onChange={(e) => setProgramacionBorrador(e.target.value)}
+            className="flex-1 bg-black/40 text-white text-sm rounded px-2 py-1"
+          />
+          <button
+            onClick={guardarProgramacion}
+            disabled={guardandoProgramacion}
+            className="text-xs bg-green-700 px-2 py-1 rounded"
+          >{guardandoProgramacion ? "..." : "✓"}</button>
+          <button
+            onClick={() => {
+              setProgramacionBorrador("");
+              guardarProgramacion();
+            }}
+            className="text-xs bg-red-800 px-2 py-1 rounded"
+            title="Quitar programación"
+          >🗑</button>
+          <button
+            onClick={() => setEditandoProgramacion(false)}
+            className="text-xs bg-black/40 px-2 py-1 rounded"
+          >✕</button>
+        </div>
+      ) : (
+        <div className="flex justify-between items-center">
+          {orden.programada_para ? (
+            <span className="text-sm text-amarillo bg-black/30 rounded px-2 py-1">
+              ⏰ Programada: {new Date(orden.programada_para).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+            </span>
+          ) : (
+            <span className="text-xs text-gray-400">Entrega inmediata</span>
+          )}
+          <button
+            onClick={() => {
+              // Rellenar con la hora actual +30min como sugerencia
+              const base = orden.programada_para
+                ? new Date(orden.programada_para)
+                : new Date(Date.now() + 30 * 60 * 1000);
+              const pad = (n) => String(n).padStart(2, "0");
+              const local = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}T${pad(base.getHours())}:${pad(base.getMinutes())}`;
+              setProgramacionBorrador(local);
+              setEditandoProgramacion(true);
+            }}
+            className="text-xs text-amarillo hover:underline"
+          >⏰ {orden.programada_para ? "Reprogramar" : "Programar"}</button>
+        </div>
+      )}
+
+      {/* Toggles ocultar / reabrir */}
+      <div className="flex justify-between items-center text-xs">
+        <button
+          onClick={toggleOcultaOrden}
+          className="text-white/70 hover:text-white"
+        >
+          {orden.oculta ? "👁️ Mostrar en lista" : "🙈 Ocultar de lista"}
+        </button>
+        {orden.estado === "cerrada" && (
+          <button
+            onClick={reabrirOrdenCerrada}
+            className="bg-yellow-700 hover:bg-yellow-600 text-white px-2 py-1 rounded font-bold"
+          >
+            🔓 Reabrir orden
+          </button>
+        )}
+      </div>
+    </div>
+
     {/* Mostrar información del descuento si existe */}
     {(orden.codigo_promocional || (orden.descuento_grado && parseFloat(orden.descuento_grado) > 0)) && (
       <div className="mt-2 p-2 bg-amarillo/20 rounded">
