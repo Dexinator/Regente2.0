@@ -1,0 +1,9 @@
+---
+import OrdenesCerradas from "../../components/OrdenesCerradas.jsx";
+import PrivateLayout from "../../layouts/PrivateLayout.astro";
+---
+
+<PrivateLayout title="Órdenes cerradas">
+    <h1 class="text-2xl font-titulo text-amarillo mb-4 text-center">Órdenes Cerradas</h1>
+    <OrdenesCerradas client:load />
+</PrivateLayout>

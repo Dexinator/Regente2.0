@@ -103,6 +103,9 @@ export default function NavMenu() {
               <a href="/ordenes/nueva" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Nueva Orden
               </a>
+              <a href="/ordenes/cerradas" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Órdenes Cerradas
+              </a>
               <a href="/entregar" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Por Entregar
               </a>

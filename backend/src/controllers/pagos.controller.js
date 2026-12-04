@@ -5,15 +5,45 @@ import {
   getPagosDeOrden,
 } from "../models/pagos.model.js";
 
+// Cache en memoria para deduplicar POSTs /pagos.
+// Mismo patrón que preparadoCache en orders.controller.js: protege contra
+// doble clic cuando la red es intermitente (el clic no responde, el usuario
+// repite y termina duplicando el cobro — ver orden 6094, 3 dic 2026).
+const pagoCache = new Map();
+const PAGO_TTL_MS = 60_000;
+
+const limpiarCachePago = () => {
+  const ahora = Date.now();
+  for (const [k, v] of pagoCache) {
+    if (v.expiraEn < ahora) pagoCache.delete(k);
+  }
+};
+
 export const postPago = async (req, res) => {
-  const { orden_id, metodo, monto, propina, porcentaje_propina, empleado_id } = req.body;
+  const { orden_id, metodo, monto, propina, porcentaje_propina, empleado_id, idempotency_key } = req.body;
 
   if (!orden_id || !metodo || !monto || !empleado_id) {
     return res.status(400).json({ error: "Faltan datos obligatorios" });
   }
 
   try {
+    if (idempotency_key) {
+      limpiarCachePago();
+      const hit = pagoCache.get(idempotency_key);
+      if (hit) {
+        return res.status(201).json({ ...hit.result, deduplicado: true });
+      }
+    }
+
     const pago = await registrarPago({ orden_id, metodo, monto, propina, porcentaje_propina, empleado_id });
+
+    if (idempotency_key) {
+      pagoCache.set(idempotency_key, {
+        result: pago,
+        expiraEn: Date.now() + PAGO_TTL_MS,
+      });
+    }
+
     res.status(201).json(pago);
   } catch (err) {
     res.status(500).json({ error: "Error al registrar el pago", detail: err.message });

@@ -6,12 +6,55 @@ export const getAllOrders = async () => {
   return result.rows;
 };
 
+// Obtener órdenes cerradas con filtro de fecha (default: hoy).
+// Usado para reimprimir tickets y corregir pagos del día.
+export const getClosedOrdersByDate = async (fecha) => {
+  const result = await pool.query(`
+    SELECT
+      o.orden_id,
+      o.fecha,
+      o.nota,
+      COALESCE(p.reg_name, o.nombre_cliente) AS cliente,
+      o.total,
+      o.total_bruto,
+      (
+        SELECT COALESCE(SUM(monto), 0)
+        FROM pagos
+        WHERE orden_id = o.orden_id
+      ) AS total_pagado,
+      (
+        SELECT COALESCE(SUM(propina), 0)
+        FROM pagos
+        WHERE orden_id = o.orden_id
+      ) AS total_propina
+    FROM ordenes o
+    LEFT JOIN presos p ON o.preso_id = p.id
+    WHERE o.estado = 'cerrada'
+      AND DATE(o.fecha) = COALESCE($1::date, CURRENT_DATE)
+    ORDER BY o.fecha DESC
+  `, [fecha || null]);
+
+  return result.rows.map((o) => ({
+    orden_id: o.orden_id,
+    fecha: o.fecha,
+    cliente: o.cliente,
+    nota: o.nota || null,
+    total: parseFloat(o.total || 0),
+    total_bruto: parseFloat(o.total_bruto || 0),
+    total_pagado: parseFloat(o.total_pagado || 0),
+    total_propina: parseFloat(o.total_propina || 0),
+  }));
+};
+
 // Obtener solo órdenes abiertas
 export const getOpenOrdersWithPayments = async () => {
   const result = await pool.query(`
     SELECT
       o.orden_id,
       o.fecha,
+      o.oculta,
+      o.nota,
+      o.programada_para,
       COALESCE(p.reg_name, o.nombre_cliente) AS cliente,
       (
         SELECT COALESCE(SUM(ABS(d.precio_unitario) * d.cantidad), 0)
@@ -42,6 +85,9 @@ export const getOpenOrdersWithPayments = async () => {
     return {
       orden_id: orden.orden_id,
       cliente: orden.cliente,
+      oculta: !!orden.oculta,
+      nota: orden.nota || null,
+      programada_para: orden.programada_para || null,
       total: parseFloat(orden.total_calculado),
       total_pagado: parseFloat(orden.total_pagado),
       total_propina: parseFloat(orden.total_propina),
@@ -303,6 +349,60 @@ export const actualizarNombreOrden = async (orden_id, nombre_cliente) => {
      RETURNING orden_id, nombre_cliente`,
     [nombre_cliente, orden_id]
   );
+  return { ok: true, orden: upd.rows[0] };
+};
+
+// Oculta o des-oculta una orden de la lista principal (mantiene abierta y editable).
+// Pensado para cuentas a largo plazo con crédito (ej. Jorge, Alina).
+export const actualizarOcultaOrden = async (orden_id, oculta) => {
+  const upd = await pool.query(
+    `UPDATE ordenes SET oculta = $1 WHERE orden_id = $2
+     RETURNING orden_id, oculta`,
+    [oculta, orden_id]
+  );
+  if (upd.rows.length === 0) return { ok: false, reason: "not_found" };
+  return { ok: true, orden: upd.rows[0] };
+};
+
+// Nota libre asociada a la orden (ej. "crédito pendiente $500 al 4 dic").
+export const actualizarNotaOrden = async (orden_id, nota) => {
+  const upd = await pool.query(
+    `UPDATE ordenes SET nota = $1 WHERE orden_id = $2
+     RETURNING orden_id, nota`,
+    [nota, orden_id]
+  );
+  if (upd.rows.length === 0) return { ok: false, reason: "not_found" };
+  return { ok: true, orden: upd.rows[0] };
+};
+
+// Programa una orden para que arranque en cocina a una hora futura.
+// `programada_para` es un timestamp sin zona; null = inmediata.
+export const actualizarProgramacionOrden = async (orden_id, programada_para) => {
+  const upd = await pool.query(
+    `UPDATE ordenes SET programada_para = $1 WHERE orden_id = $2
+     RETURNING orden_id, programada_para`,
+    [programada_para, orden_id]
+  );
+  if (upd.rows.length === 0) return { ok: false, reason: "not_found" };
+  return { ok: true, orden: upd.rows[0] };
+};
+
+// Reabre una orden cerrada (estado 'cerrada' → 'abierta') para corregir/reimprimir.
+export const reabrirOrden = async (orden_id) => {
+  const upd = await pool.query(
+    `UPDATE ordenes SET estado = 'abierta'
+     WHERE orden_id = $1 AND estado = 'cerrada'
+     RETURNING orden_id, estado`,
+    [orden_id]
+  );
+  if (upd.rows.length === 0) {
+    const { rows } = await pool.query(
+      "SELECT estado FROM ordenes WHERE orden_id = $1",
+      [orden_id]
+    );
+    if (rows.length === 0) return { ok: false, reason: "not_found" };
+    return { ok: false, reason: "no_cerrada" };
+  }
   return { ok: true, orden: upd.rows[0] };
 };
 
@@ -777,6 +877,10 @@ export const getOrderResumen = async (orden_id) => {
     total_propina,
     diferencia,
     estado_pago,
+    estado: ordenInfo.estado,
+    oculta: !!ordenInfo.oculta,
+    nota: ordenInfo.nota || null,
+    programada_para: ordenInfo.programada_para || null,
     codigo_promocional: ordenInfo.codigo_promocional,
     porcentaje_descuento: ordenInfo.porcentaje_descuento,
     descuento_grado: ordenInfo.descuento_grado,
@@ -814,8 +918,11 @@ export const getProductosPorPreparar = async () => {
           )
         END AS bloque_tiempo
       FROM detalles_orden d
+      INNER JOIN ordenes ord ON d.orden_id = ord.orden_id
       WHERE d.preparado = FALSE
         AND d.es_sentencia_principal = FALSE
+        -- Las órdenes programadas para el futuro NO entran a cocina todavía.
+        AND (ord.programada_para IS NULL OR ord.programada_para <= NOW())
     ),
     productos_agrupados AS (
       -- Agrupar productos con sus variantes y calcular cantidades netas,

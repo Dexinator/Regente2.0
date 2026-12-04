@@ -4,6 +4,7 @@ import {
   createOrder,
   closeOrder,
   getOpenOrdersWithPayments,
+  getClosedOrdersByDate,
   getProductosPorPreparar,
   getHistorialProductosPreparados,
   marcarProductoComoPreparado,
@@ -15,6 +16,10 @@ import {
   revertirEntregaProducto,
   addProductsToOrder,
   actualizarNombreOrden,
+  actualizarOcultaOrden,
+  actualizarNotaOrden,
+  actualizarProgramacionOrden,
+  reabrirOrden,
 } from "../models/orders.model.js";
 
 export const fetchOrders = async (req, res) => {
@@ -28,6 +33,20 @@ export const fetchOpenOrders = async (req, res) => {
     res.json(ordenes);
   } catch (err) {
     res.status(500).json({ error: "Error obteniendo órdenes abiertas", detail: err.message });
+  }
+};
+
+// Órdenes cerradas de un día (default hoy). ?fecha=YYYY-MM-DD para otro día.
+export const fetchClosedOrders = async (req, res) => {
+  try {
+    const { fecha } = req.query;
+    if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      return res.status(400).json({ error: "Fecha inválida, usa YYYY-MM-DD" });
+    }
+    const ordenes = await getClosedOrdersByDate(fecha);
+    res.json(ordenes);
+  } catch (err) {
+    res.status(500).json({ error: "Error obteniendo órdenes cerradas", detail: err.message });
   }
 };
 
@@ -87,6 +106,77 @@ export const closeOrderById = async (req, res) => {
       return res.status(400).json({ error: err.message });
     }
     res.status(500).json({ error: "Error cerrando la orden", detail: err.message });
+  }
+};
+
+// Oculta/muestra una orden de la lista principal (no la cierra, sigue editable).
+export const updateOcultaOrden = async (req, res) => {
+  const { oculta } = req.body;
+  if (typeof oculta !== "boolean") {
+    return res.status(400).json({ error: "Campo 'oculta' debe ser boolean" });
+  }
+  try {
+    const r = await actualizarOcultaOrden(req.params.id, oculta);
+    if (!r.ok) return res.status(404).json({ error: "Orden no encontrada" });
+    res.json(r.orden);
+  } catch (err) {
+    res.status(500).json({ error: "Error actualizando oculta", detail: err.message });
+  }
+};
+
+// Actualiza la nota libre de la orden (null o string vacío para borrar).
+export const updateNotaOrden = async (req, res) => {
+  const { nota } = req.body;
+  if (nota !== null && typeof nota !== "string") {
+    return res.status(400).json({ error: "Campo 'nota' debe ser string o null" });
+  }
+  const notaLimpia = nota && nota.trim() ? nota.trim().slice(0, 1000) : null;
+  try {
+    const r = await actualizarNotaOrden(req.params.id, notaLimpia);
+    if (!r.ok) return res.status(404).json({ error: "Orden no encontrada" });
+    res.json(r.orden);
+  } catch (err) {
+    res.status(500).json({ error: "Error actualizando nota", detail: err.message });
+  }
+};
+
+// Programa/reprograma una orden para arrancar en cocina a cierta hora.
+// Enviar `programada_para: null` cancela la programación (vuelve inmediata).
+export const updateProgramacionOrden = async (req, res) => {
+  const { programada_para } = req.body;
+  if (programada_para !== null && typeof programada_para !== "string") {
+    return res.status(400).json({ error: "Campo 'programada_para' debe ser ISO string o null" });
+  }
+  let valor = null;
+  if (programada_para) {
+    const t = new Date(programada_para);
+    if (isNaN(t.getTime())) {
+      return res.status(400).json({ error: "Fecha/hora inválida" });
+    }
+    valor = programada_para;
+  }
+  try {
+    const r = await actualizarProgramacionOrden(req.params.id, valor);
+    if (!r.ok) return res.status(404).json({ error: "Orden no encontrada" });
+    res.json(r.orden);
+  } catch (err) {
+    res.status(500).json({ error: "Error actualizando programación", detail: err.message });
+  }
+};
+
+// Reabre una orden cerrada para corregir o reimprimir.
+export const reopenOrden = async (req, res) => {
+  try {
+    const r = await reabrirOrden(req.params.id);
+    if (!r.ok && r.reason === "not_found") {
+      return res.status(404).json({ error: "Orden no encontrada" });
+    }
+    if (!r.ok && r.reason === "no_cerrada") {
+      return res.status(409).json({ error: "La orden no está cerrada" });
+    }
+    res.json(r.orden);
+  } catch (err) {
+    res.status(500).json({ error: "Error reabriendo orden", detail: err.message });
   }
 };
 

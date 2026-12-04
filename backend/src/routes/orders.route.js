@@ -2,6 +2,7 @@ import express from "express";
 import {
   fetchOrders,
   fetchOpenOrders,
+  fetchClosedOrders,
   fetchOrderById,
   addOrder,
   closeOrderById,
@@ -16,6 +17,10 @@ import {
   marcarComoEntregado,
   revertirEntrega,
   updateNombreOrden,
+  updateOcultaOrden,
+  updateNotaOrden,
+  updateProgramacionOrden,
+  reopenOrden,
 } from "../controllers/orders.controller.js";
 
 // Importamos las funciones para códigos promocionales
@@ -46,6 +51,7 @@ router.put("/detalle/:id/revertir-entrega", revertirEntrega);
 // Rutas generales
 router.get("/", fetchOrders);              // Todas las órdenes
 router.get("/open", fetchOpenOrders);      // Solo órdenes abiertas
+router.get("/cerradas", fetchClosedOrders); // Órdenes cerradas del día (?fecha=YYYY-MM-DD)
 router.post("/", addOrder);                // Crear orden
 
 // Rutas para códigos promocionales
@@ -55,7 +61,11 @@ router.delete("/:id/promocion", removeCodigoFromOrder);   // Remover código pro
 // Rutas específicas con ID
 router.get("/:id/resumen", getOrderSummary);
 router.patch("/:id/nombre", updateNombreOrden);
+router.patch("/:id/oculta", updateOcultaOrden);              // Ocultar/mostrar en lista
+router.patch("/:id/nota", updateNotaOrden);                  // Nota libre de la orden
+router.patch("/:id/programacion", updateProgramacionOrden);  // Programar hora de inicio
 router.put("/:id/close", closeOrderById);
+router.put("/:id/reabrir", reopenOrden);                     // Volver a 'abierta' una cerrada
 router.post("/:id/productos", addProducts);
 router.post("/:id/cancelar", cancelarProducto); // Cancelar productos
 router.post("/:id/cancelar-sentencia", cancelarProducto); // Cancelar sentencia completa
