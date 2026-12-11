@@ -214,6 +214,14 @@ export default function TalleresPanel() {
           </button>
         </div>
 
+        <p className="text-sm text-gray-400 mb-4">
+          Los talleres con fecha aparecen solos en el{" "}
+          <a href="/calendario" className="text-amarillo font-bold underline underline-offset-2">
+            Calendario
+          </a>{" "}
+          del equipo.
+        </p>
+
         {mostrarFormulario && (
           <form onSubmit={crearTaller} className="bg-vino/30 border border-vino rounded-lg p-4 mb-4 space-y-4">
             <div>

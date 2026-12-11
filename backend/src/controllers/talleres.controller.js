@@ -8,6 +8,7 @@ import {
   getRegistros,
   deleteRegistro,
 } from "../models/talleres.model.js";
+import { crearEventoDesdeTaller, sincronizarEventoDesdeTaller } from "../models/eventos.model.js";
 
 const SLUG_RE = /^[a-z0-9-]{3,60}$/;
 const TELEFONO_RE = /^[0-9+\s()-]{8,15}$/;
@@ -162,6 +163,11 @@ export const addTaller = async (req, res) => {
       fecha_evento: body.fecha_evento ? String(body.fecha_evento) : null,
       activo: body.activo !== false,
     });
+    // Con fecha, el taller aparece solo en el calendario del equipo. Si esto falla
+    // el taller ya quedó creado: se puede ligar a mano desde /calendario.
+    await crearEventoDesdeTaller(nuevo, req.user?.id).catch((err) =>
+      console.error("No se pudo agregar el taller al calendario:", err.message)
+    );
     res.status(201).json(nuevo);
   } catch (err) {
     if (err.code === "23505") return res.status(409).json({ error: "Ya existe un taller con ese slug" });
@@ -186,6 +192,11 @@ export const updateTallerById = async (req, res) => {
   try {
     const actualizado = await updateTaller(id, body);
     if (!actualizado) return res.status(404).json({ error: "Taller no encontrado" });
+    if ("nombre" in body || "fecha_evento" in body) {
+      await sincronizarEventoDesdeTaller(id).catch((err) =>
+        console.error("No se pudo sincronizar el calendario:", err.message)
+      );
+    }
     res.json(actualizado);
   } catch (err) {
     if (err.code === "23505") return res.status(409).json({ error: "Ya existe un taller con ese slug" });

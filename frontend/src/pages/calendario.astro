@@ -1,0 +1,9 @@
+---
+import PrivateLayout from "../layouts/PrivateLayout.astro";
+import CalendarioEventos from "../components/calendario/CalendarioEventos.jsx";
+---
+
+<PrivateLayout title="Calendario">
+  <h1 class="text-3xl font-titulo text-amarillo mb-4">Calendario</h1>
+  <CalendarioEventos client:load />
+</PrivateLayout>

@@ -20,6 +20,7 @@ import recetasRoutes from "./routes/recetas.routes.js";
 import unidadesRoutes from "./routes/unidades.routes.js";
 import impresionRoutes from "./routes/impresion.route.js";
 import talleresRoutes from "./routes/talleres.routes.js";
+import eventosRoutes from "./routes/eventos.routes.js";
 
 
 dotenv.config();
@@ -72,6 +73,7 @@ app.use("/recetas", recetasRoutes);
 app.use("/unidades", unidadesRoutes);
 app.use("/impresion", impresionRoutes);
 app.use("/talleres", talleresRoutes);
+app.use("/eventos", eventosRoutes);
 
 // Ruta base
 app.get("/", (req, res) => {

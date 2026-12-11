@@ -26,12 +26,12 @@ export default function NavMenu() {
   const checkRoutePermission = (role) => {
     const path = window.location.pathname;
     const validRoutes = {
-      "mesero": ["/ordenes", "/entregar", "/cocina", "/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes"],
-      "cocinero": ["/cocina", "/entregar", "/cocinero/compras", "/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes", "/gerente/sabores-pulque"],
-      "gerente": ["/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes", "/gerente/sabores-pulque", "/gerente/talleres"],
-      "financiero": ["/reportes/financiero", "/reportes/avanzado"],
-      "admin": ["/admin", "/admin/compras", "/reportes/avanzado"],
-      "administrador": ["/admin", "/admin/compras", "/reportes/avanzado"]
+      "mesero": ["/ordenes", "/entregar", "/cocina", "/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes", "/calendario"],
+      "cocinero": ["/cocina", "/entregar", "/cocinero/compras", "/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes", "/gerente/sabores-pulque", "/calendario"],
+      "gerente": ["/reportes/gerente", "/reportes/avanzado", "/gerente/compras", "/gerente/productos", "/gerente/sentencias", "/gerente/variantes", "/gerente/sabores-pulque", "/gerente/talleres", "/calendario"],
+      "financiero": ["/reportes/financiero", "/reportes/avanzado", "/calendario"],
+      "admin": ["/admin", "/admin/compras", "/reportes/avanzado", "/calendario"],
+      "administrador": ["/admin", "/admin/compras", "/reportes/avanzado", "/calendario"]
     };
 
     // Verificar si el usuario está en una ruta permitida para su rol
@@ -112,6 +112,9 @@ export default function NavMenu() {
               <a href="/cocina" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Vista de Cocina
               </a>
+              <a href="/calendario" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Calendario
+              </a>
               <a href="/reportes/gerente" className="text-negro text-xl font-bold py-3 px-6 rounded-full bg-amarillo w-full max-w-xs text-center">
                 Panel Gerente
               </a>
@@ -135,6 +138,9 @@ export default function NavMenu() {
               </a>
               <a href="/gerente/sabores-pulque" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Sabores de Pulque
+              </a>
+              <a href="/calendario" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Calendario
               </a>
               <a href="/reportes/gerente" className="text-negro text-xl font-bold py-3 px-6 rounded-full bg-amarillo w-full max-w-xs text-center">
                 Panel Gerente
@@ -163,6 +169,9 @@ export default function NavMenu() {
               <a href="/gerente/talleres" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Talleres
               </a>
+              <a href="/calendario" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Calendario
+              </a>
             </>
           )}
 
@@ -177,6 +186,9 @@ export default function NavMenu() {
               </a>
               <a href="/reportes/financiero/ingresos" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Ingresos
+              </a>
+              <a href="/calendario" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Calendario
               </a>
             </>
           )}
@@ -198,6 +210,9 @@ export default function NavMenu() {
               </a>
               <a href="/admin/configuracion" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
                 Configuración
+              </a>
+              <a href="/calendario" className="text-white text-xl font-bold py-3 px-6 rounded-full bg-vino w-full max-w-xs text-center">
+                Calendario
               </a>
             </>
           )}
