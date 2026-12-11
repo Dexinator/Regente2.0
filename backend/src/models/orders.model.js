@@ -900,25 +900,33 @@ export const getProductosPorPreparar = async () => {
       -- y no aparecen como una cancelación huérfana en otro bloque.
       -- El PARTITION BY incluye ingrediente_extra_2_id para que un mollete
       -- con 2do ingrediente sea tratado como item distinto de uno con solo 1.
+      -- Órdenes programadas: el pedido "nace" para cocina a la hora programada, no a
+      -- la hora en que se capturó. Así no se cuela al frente de la fila como si
+      -- llevara horas esperando. (GREATEST ignora NULL: sin programación = hora real.)
       SELECT
         d.*,
+        tc.tiempo_cocina,
+        CASE WHEN ord.programada_para > d.tiempo_creacion THEN ord.programada_para END AS programada_para,
         CASE
           WHEN d.cantidad > 0 THEN
-            date_trunc('hour', d.tiempo_creacion)
-              + floor(extract(minute FROM d.tiempo_creacion) / 10) * interval '10 minutes'
+            date_trunc('hour', tc.tiempo_cocina)
+              + floor(extract(minute FROM tc.tiempo_cocina) / 10) * interval '10 minutes'
           ELSE COALESCE(
             MIN(
-              date_trunc('hour', d.tiempo_creacion)
-                + floor(extract(minute FROM d.tiempo_creacion) / 10) * interval '10 minutes'
+              date_trunc('hour', tc.tiempo_cocina)
+                + floor(extract(minute FROM tc.tiempo_cocina) / 10) * interval '10 minutes'
             ) FILTER (WHERE d.cantidad > 0) OVER (
               PARTITION BY d.orden_id, d.producto_id, d.sabor_id, d.tamano_id, d.ingrediente_id, d.ingrediente_extra_2_id
             ),
-            date_trunc('hour', d.tiempo_creacion)
-              + floor(extract(minute FROM d.tiempo_creacion) / 10) * interval '10 minutes'
+            date_trunc('hour', tc.tiempo_cocina)
+              + floor(extract(minute FROM tc.tiempo_cocina) / 10) * interval '10 minutes'
           )
         END AS bloque_tiempo
       FROM detalles_orden d
       INNER JOIN ordenes ord ON d.orden_id = ord.orden_id
+      CROSS JOIN LATERAL (
+        SELECT GREATEST(d.tiempo_creacion, ord.programada_para) AS tiempo_cocina
+      ) tc
       WHERE d.preparado = FALSE
         AND d.es_sentencia_principal = FALSE
         -- Las órdenes programadas para el futuro NO entran a cocina todavía.
@@ -937,7 +945,9 @@ export const getProductosPorPreparar = async () => {
         d.ingrediente_id,
         d.ingrediente_extra_2_id,
         SUM(d.cantidad) AS cantidad_neta,
-        MIN(CASE WHEN d.cantidad > 0 THEN d.tiempo_creacion END) AS tiempo_creacion_original,
+        MIN(CASE WHEN d.cantidad > 0 THEN d.tiempo_cocina END) AS tiempo_creacion_original,
+        MIN(CASE WHEN d.cantidad > 0 THEN d.tiempo_creacion END) AS tiempo_pedido,
+        MAX(d.programada_para) AS programada_para,
         ARRAY_AGG(d.id ORDER BY d.id) FILTER (WHERE d.cantidad > 0 AND d.preparado = FALSE) AS detalle_ids,
         ARRAY_AGG(
           CASE
@@ -995,7 +1005,10 @@ export const getProductosPorPreparar = async () => {
       producto_id,
       cantidad_neta AS cantidad,
       notas_combinadas AS notas,
+      -- Hora efectiva para cocina (la programada, si la orden se programó)
       tiempo_creacion_original AS tiempo_creacion,
+      tiempo_pedido,
+      programada_para,
       sabor_id,
       tamano_id,
       ingrediente_id,

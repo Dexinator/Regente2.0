@@ -10,6 +10,9 @@ const nuevoIdempotencyKey = () => {
   return `prep-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 };
 
+const horaCorta = (iso) =>
+  iso ? new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
+
 export default function PedidosCocina() {
   const [pedidosAgrupados, setPedidosAgrupados] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -358,6 +361,20 @@ export default function PedidosCocina() {
                             </span>
                           )}
                         </p>
+                        {/* Orden programada: entró a cocina a su hora, no cuando se capturó */}
+                        {producto.programada_para && (
+                          <div
+                            className="shrink-0 ml-3 text-right bg-negro/60 border border-amarillo rounded-lg px-3 py-1.5"
+                            title="Orden programada"
+                          >
+                            <p className="text-xl font-bold text-amarillo whitespace-nowrap">
+                              ⏰ {horaCorta(producto.programada_para)}
+                            </p>
+                            <p className="text-sm text-gray-300 whitespace-nowrap">
+                              Programada · pedida {horaCorta(producto.tiempo_pedido)}
+                            </p>
+                          </div>
+                        )}
                       </div>
                       
                       {/* Notas enumeradas a la izquierda */}
